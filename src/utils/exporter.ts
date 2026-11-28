@@ -17,8 +17,8 @@ async function getFFmpeg(onStatus?: (msg: string) => void): Promise<FFmpeg> {
     onStatus?.('Inicializando motor de exportación...');
     const ffmpeg = new FFmpeg();
     await ffmpeg.load({
-      coreURL: '/ffmpeg/ffmpeg-core.js',
-      wasmURL: '/ffmpeg/ffmpeg-core.wasm',
+      coreURL: new URL('ffmpeg/ffmpeg-core.js', document.baseURI).href,
+      wasmURL: new URL('ffmpeg/ffmpeg-core.wasm', document.baseURI).href,
     });
     ffmpegInstance = ffmpeg;
     return ffmpeg;

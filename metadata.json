@@ -1,6 +1,9 @@
 {
   "name": "Kadro Studio",
   "description": "Estudio de grabación de pantalla y cámara con máscaras poligonales personalizables, mezcla de audio del sistema y micrófono, recorte de área y exportación directa a múltiples formatos de video.",
-  "requestFramePermissions": ["camera", "microphone"],
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ],
   "majorCapabilities": []
 }
