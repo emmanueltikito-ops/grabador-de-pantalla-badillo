@@ -7,8 +7,14 @@ import type {
   OutputResolution,
   RecordedClip,
   RecordingState,
+  SubtitleCue,
+  SubtitleStyleConfig,
+  TranscriptionEngine,
 } from '../types/studio';
+import { transcribeBlobWithLocalWhisper } from '../utils/localWhisper';
 import { getMaskAspectRatio, traceMaskPath } from '../utils/masks';
+import { DEFAULT_SUBTITLE_STYLE, ensureSubtitleFontLoaded } from '../utils/subtitleRenderer';
+import { useSpeechDictation } from './useSpeechDictation';
 
 const DEFAULT_CAMERA_CONFIG: CameraOverlayConfig = {
   enabled: true,
@@ -77,6 +83,20 @@ export function useMediaStudio() {
   // Camera overlay configuration
   const [cameraConfig, setCameraConfig] = useState<CameraOverlayConfig>(DEFAULT_CAMERA_CONFIG);
 
+  // Subtitle & Transcription configuration (pre-configurable before recording)
+  const [subtitlesEnabled, setSubtitlesEnabled] = useState<boolean>(true);
+  const [transcriptionEngine, setTranscriptionEngine] =
+    useState<TranscriptionEngine>('dictation');
+  const [subtitleLanguage, setSubtitleLanguage] = useState<string>('es-ES');
+  const [subtitleStyle, setSubtitleStyle] = useState<SubtitleStyleConfig>(DEFAULT_SUBTITLE_STYLE);
+  const [showSubtitlePreview, setShowSubtitlePreview] = useState<boolean>(true);
+  const [sampleSubtitleText, setSampleSubtitleText] = useState<string>(
+    'Así lucirán tus subtítulos en pantalla'
+  );
+  const [transcribingClipId, setTranscribingClipId] = useState<string | null>(null);
+  const [whisperProgress, setWhisperProgress] = useState<number>(0);
+  const [whisperStatus, setWhisperStatus] = useState<string>('');
+
   // Devices
   const [cameras, setCameras] = useState<MediaDeviceOption[]>([]);
   const [microphones, setMicrophones] = useState<MediaDeviceOption[]>([]);
@@ -133,8 +153,33 @@ export function useMediaStudio() {
   const accumulatedMsRef = useRef<number>(0);
   const segmentStartRef = useRef<number>(0);
   const recordingDimsRef = useRef<{ width: number; height: number } | null>(null);
+  const recordingStateRef = useRef<RecordingState>('idle');
 
-  // Latest state refs for compositor loop
+  useEffect(() => {
+    recordingStateRef.current = recordingState;
+  }, [recordingState]);
+
+  // Preload active subtitle font whenever changed
+  useEffect(() => {
+    ensureSubtitleFontLoaded(subtitleStyle.fontFamily, subtitleStyle.fontWeight);
+  }, [subtitleStyle.fontFamily, subtitleStyle.fontWeight]);
+
+  const getActiveElapsedMs = useCallback(() => {
+    if (recordingStateRef.current === 'recording') {
+      return accumulatedMsRef.current + (Date.now() - segmentStartRef.current);
+    }
+    return accumulatedMsRef.current;
+  }, []);
+
+  const dictation = useSpeechDictation({
+    enabled: subtitlesEnabled,
+    engine: transcriptionEngine,
+    language: subtitleLanguage,
+    recordingState,
+    getElapsedMs: getActiveElapsedMs,
+  });
+
+  // Latest state refs for compositor loop & recorder callback
   const stateRef = useRef({
     captureMode,
     cropArea,
@@ -144,6 +189,10 @@ export function useMediaStudio() {
     recordingState,
     hasScreenStream,
     hasCameraStream,
+    subtitlesEnabled,
+    transcriptionEngine,
+    subtitleLanguage,
+    subtitleStyle,
   });
 
   useEffect(() => {
@@ -156,6 +205,10 @@ export function useMediaStudio() {
       recordingState,
       hasScreenStream,
       hasCameraStream,
+      subtitlesEnabled,
+      transcriptionEngine,
+      subtitleLanguage,
+      subtitleStyle,
     };
   }, [
     captureMode,
@@ -166,6 +219,10 @@ export function useMediaStudio() {
     recordingState,
     hasScreenStream,
     hasCameraStream,
+    subtitlesEnabled,
+    transcriptionEngine,
+    subtitleLanguage,
+    subtitleStyle,
   ]);
 
   // Initialize hidden video elements once
@@ -304,7 +361,6 @@ export function useMediaStudio() {
 
         const stream = await navigator.mediaDevices.getDisplayMedia(constraints);
 
-        // Stop previous screen stream if replacing
         screenStreamRef.current?.getTracks().forEach((t) => t.stop());
         screenStreamRef.current = stream;
 
@@ -335,7 +391,6 @@ export function useMediaStudio() {
       } catch (err) {
         const error = err as DOMException;
         if (error?.name === 'NotAllowedError' || error?.name === 'AbortError') {
-          // User cancelled picker — only show gentle notice if needed
           return;
         }
         setErrorMessage('No se pudo capturar la pantalla. Verifica los permisos del navegador.');
@@ -531,7 +586,6 @@ export function useMediaStudio() {
     return () => window.clearInterval(interval);
   }, [micMuted, systemAudioMuted]);
 
-  // Compute target output dimensions based on screen stream, crop area, and resolution setting
   const computeTargetDimensions = useCallback(() => {
     const sv = screenVideoRef.current;
     const { captureMode: mode, cropArea: crop, isEditingCrop: editing, resolution: res } =
@@ -558,7 +612,7 @@ export function useMediaStudio() {
     return { width: makeEven(srcW), height: makeEven(srcH) };
   }, []);
 
-  // Main Canvas Compositor loop (runs via Web Worker timer to survive background tabs)
+  // Main Canvas Compositor loop (keeps raw recorded video clean without burning subtitles)
   useEffect(() => {
     const drawFrame = () => {
       const canvas = previewCanvasRef.current;
@@ -590,7 +644,6 @@ export function useMediaStudio() {
       const cw = canvas.width;
       const ch = canvas.height;
 
-      // Clear background
       ctx.fillStyle = '#090c12';
       ctx.fillRect(0, 0, cw, ch);
 
@@ -606,7 +659,6 @@ export function useMediaStudio() {
           ctx.drawImage(sv, 0, 0, sv.videoWidth, sv.videoHeight, 0, 0, cw, ch);
         }
       } else {
-        // Clean studio grid backdrop when screen is not yet shared
         ctx.fillStyle = '#0d1119';
         ctx.fillRect(0, 0, cw, ch);
         ctx.strokeStyle = 'rgba(148, 163, 184, 0.06)';
@@ -626,7 +678,6 @@ export function useMediaStudio() {
         }
       }
 
-      // Draw Camera Overlay with mask, opacity, mirror, and border
       const cv = camVideoRef.current;
       if (cam.enabled && hasCam && cv && cv.readyState >= 2 && cv.videoWidth > 0) {
         const aspect = getMaskAspectRatio(cam.maskShape);
@@ -638,12 +689,10 @@ export function useMediaStudio() {
         ctx.save();
         ctx.globalAlpha = Math.max(0.05, Math.min(1, cam.opacity));
 
-        // Clip to mask
         ctx.save();
         traceMaskPath(ctx, boxX, boxY, boxW, boxH, cam);
         ctx.clip();
 
-        // Object-cover draw so camera video is never stretched
         const vidAspect = cv.videoWidth / cv.videoHeight;
         const boxAspect = boxW / boxH;
         let sx = 0;
@@ -668,7 +717,6 @@ export function useMediaStudio() {
         }
         ctx.restore();
 
-        // Optional crisp mask border
         if (cam.borderWidth > 0) {
           const scaledBorder = (cam.borderWidth * cw) / 960;
           traceMaskPath(ctx, boxX, boxY, boxW, boxH, cam);
@@ -681,7 +729,6 @@ export function useMediaStudio() {
       }
     };
 
-    // Inline Worker timer keeps frame loop alive even when tab is backgrounded
     let worker: Worker | null = null;
     let fallbackTimer: number | null = null;
     const intervalMs = Math.round(1000 / fps);
@@ -714,6 +761,38 @@ export function useMediaStudio() {
     return () => window.clearInterval(id);
   }, [recordingState]);
 
+  const transcribeClipWithWhisper = useCallback(
+    async (clipId: string, blob: Blob, language: string, durationMs: number) => {
+      setTranscribingClipId(clipId);
+      setWhisperProgress(2);
+      setWhisperStatus('Preparando transcripción local (Whisper)...');
+      try {
+        const cues = await transcribeBlobWithLocalWhisper(
+          blob,
+          language,
+          durationMs,
+          (pct, status) => {
+            setWhisperProgress(pct);
+            setWhisperStatus(status);
+          }
+        );
+        setRecordings((prev) =>
+          prev.map((c) => (c.id === clipId ? { ...c, subtitles: cues } : c))
+        );
+      } catch (err) {
+        console.error(err);
+        setErrorMessage(
+          'No se pudo ejecutar Whisper local en este navegador. Verifica tu conexión inicial para descargar el modelo o usa Dictado en vivo.'
+        );
+      } finally {
+        setTranscribingClipId(null);
+        setWhisperProgress(0);
+        setWhisperStatus('');
+      }
+    },
+    []
+  );
+
   // Actual MediaRecorder start
   const beginMediaRecorder = useCallback(() => {
     const canvas = previewCanvasRef.current;
@@ -723,7 +802,7 @@ export function useMediaStudio() {
       return;
     }
 
-    // Lock dimensions & close crop editing overlay before capturing
+    dictation.resetDictation();
     setIsEditingCrop(false);
     const dims = computeTargetDimensions();
     canvas.width = dims.width;
@@ -768,30 +847,49 @@ export function useMediaStudio() {
         const finalMime = recorder.mimeType || mimeType || 'video/webm';
         const blob = new Blob(recordedChunksRef.current, { type: finalMime });
         const url = URL.createObjectURL(blob);
-        const totalDuration = accumulatedMsRef.current;
+        const totalDuration = Math.max(500, accumulatedMsRef.current);
         const usedDims = recordingDimsRef.current ?? { width: canvas.width, height: canvas.height };
         recordingDimsRef.current = null;
+
+        const {
+          subtitlesEnabled: subOn,
+          transcriptionEngine: engine,
+          subtitleLanguage: lang,
+          subtitleStyle: styleSnap,
+        } = stateRef.current;
+
+        const dictatedCues =
+          subOn && engine === 'dictation' ? dictation.flushAndGetCues(totalDuration) : [];
+
+        const newClipId = `clip-${Date.now()}`;
 
         setRecordings((prev) => {
           const clipIndex = prev.length + 1;
           const newClip: RecordedClip = {
-            id: `clip-${Date.now()}`,
+            id: newClipId,
             title: `Grabación ${clipIndex}`,
             blob,
             url,
             mimeType: finalMime,
-            durationMs: Math.max(500, totalDuration),
+            durationMs: totalDuration,
             width: usedDims.width,
             height: usedDims.height,
             fps,
             createdAt: new Date(),
             hasAudio: hasAnyAudio,
+            subtitles: dictatedCues,
+            subtitleStyle: { ...styleSnap },
+            subtitleLanguage: lang,
           };
           return [newClip, ...prev];
         });
 
         setRecordingState('idle');
         setElapsedMs(0);
+
+        if (subOn && engine === 'whisper-local' && hasAnyAudio) {
+          transcribeClipWithWhisper(newClipId, blob, lang, totalDuration);
+        }
       };
 
       mediaRecorderRef.current = recorder;
@@ -802,7 +900,15 @@ export function useMediaStudio() {
       setRecordingState('idle');
       setErrorMessage('El navegador no pudo iniciar la grabación con esta configuración.');
     }
-  }, [computeTargetDimensions, fps, hasMicStream, hasSystemAudio, resolution]);
+  }, [
+    computeTargetDimensions,
+    dictation,
+    fps,
+    hasMicStream,
+    hasSystemAudio,
+    resolution,
+    transcribeClipWithWhisper,
+  ]);
 
   const startRecording = useCallback(() => {
     setErrorMessage(null);
@@ -885,6 +991,30 @@ export function useMediaStudio() {
     setRecordings((prev) => prev.map((c) => (c.id === id ? { ...c, title } : c)));
   }, []);
 
+  const updateClipSubtitles = useCallback((id: string, subtitles: SubtitleCue[]) => {
+    setRecordings((prev) => prev.map((c) => (c.id === id ? { ...c, subtitles } : c)));
+  }, []);
+
+  const updateClipSubtitleStyle = useCallback(
+    (id: string, updater: (prev: SubtitleStyleConfig) => SubtitleStyleConfig) => {
+      setRecordings((prev) =>
+        prev.map((c) => (c.id === id ? { ...c, subtitleStyle: updater(c.subtitleStyle) } : c))
+      );
+    },
+    []
+  );
+
+  const retranscribeClipWithWhisper = useCallback(
+    async (clip: RecordedClip) => {
+      if (!clip.hasAudio) {
+        setErrorMessage('Esta grabación no contiene pista de audio para transcribir.');
+        return;
+      }
+      await transcribeClipWithWhisper(clip.id, clip.blob, clip.subtitleLanguage, clip.durationMs);
+    },
+    [transcribeClipWithWhisper]
+  );
+
   return {
     // Refs
     previewCanvasRef,
@@ -908,6 +1038,28 @@ export function useMediaStudio() {
     // Camera overlay
     cameraConfig,
     setCameraConfig,
+
+    // Subtitles & Dictation
+    subtitlesEnabled,
+    setSubtitlesEnabled,
+    transcriptionEngine,
+    setTranscriptionEngine,
+    subtitleLanguage,
+    setSubtitleLanguage,
+    subtitleStyle,
+    setSubtitleStyle,
+    showSubtitlePreview,
+    setShowSubtitlePreview,
+    sampleSubtitleText,
+    setSampleSubtitleText,
+    dictationSupported: dictation.isSupported,
+    liveDictationCues: dictation.cues,
+    liveInterimText: dictation.interimText,
+    dictationError: dictation.dictationError,
+    transcribingClipId,
+    whisperProgress,
+    whisperStatus,
+    retranscribeClipWithWhisper,
 
     // Devices
     cameras,
@@ -953,6 +1105,8 @@ export function useMediaStudio() {
     recordings,
     deleteRecording,
     renameRecording,
+    updateClipSubtitles,
+    updateClipSubtitleStyle,
 
     // Error state
     errorMessage,

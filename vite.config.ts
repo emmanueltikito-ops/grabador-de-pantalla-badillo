@@ -35,7 +35,7 @@ export default defineConfig(() => {
       },
     },
     optimizeDeps: {
-      exclude: ['@ffmpeg/ffmpeg', '@ffmpeg/util'],
+      exclude: ['@ffmpeg/ffmpeg', '@ffmpeg/util', '@huggingface/transformers', 'onnxruntime-web'],
     },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.

@@ -106,7 +106,7 @@ export function RightMaskInspector({ cameraConfig, onChange }: RightMaskInspecto
         );
 
   return (
-    <aside className="w-full lg:w-[304px] shrink-0 bg-[#111520] border-t lg:border-t-0 lg:border-l border-white/[0.08] flex flex-col overflow-y-auto">
+    <div className="flex flex-col">
       {/* Section 1: Mask Shape Picker */}
       <div className="p-4 space-y-3">
         <div className="flex items-center justify-between">
@@ -497,6 +497,6 @@ export function RightMaskInspector({ cameraConfig, onChange }: RightMaskInspecto
           </div>
         </div>
       </div>
-    </aside>
+    </div>
   );
 }

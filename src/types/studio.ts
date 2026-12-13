@@ -49,6 +49,85 @@ export type ExportFormat = 'mp4' | 'webm' | 'mov' | 'mkv' | 'gif' | 'mp3';
 
 export type ExportQuality = 'original' | '1080p' | '720p' | '480p';
 
+export type TranscriptionEngine = 'dictation' | 'whisper-local';
+
+export type SubtitleAnimation =
+  | 'none'
+  | 'fade'
+  | 'pop'
+  | 'slide-up'
+  | 'typewriter'
+  | 'karaoke'
+  | 'glow-pulse';
+
+export type SubtitleBackgroundStyle = 'none' | 'box' | 'pill' | 'word-highlight';
+
+export type SubtitlePositionPreset = 'top' | 'middle' | 'bottom' | 'custom';
+
+export type SubtitleTextTransform = 'none' | 'uppercase';
+
+export interface SubtitleStyleConfig {
+  // Position & Layout
+  positionPreset: SubtitlePositionPreset;
+  x: number; // Normalized 0.08..0.92
+  y: number; // Normalized 0.08..0.92
+  maxWidthPct: number; // 40..95 (% of canvas width)
+  align: 'left' | 'center' | 'right';
+
+  // Typography
+  fontFamily: string;
+  fontSize: number; // 20..96 (scaled relative to 1080p height)
+  fontWeight: 500 | 700 | 800;
+  italic: boolean;
+  textTransform: SubtitleTextTransform;
+  letterSpacing: number; // -2..12 px
+  lineHeight: number; // 1.0..1.6
+
+  // Color & Gradient
+  textColor: string;
+  useGradient: boolean;
+  gradientStartColor: string;
+  gradientEndColor: string;
+  gradientAngle: number; // 0..360 deg
+
+  // Outline
+  outlineEnabled: boolean;
+  outlineColor: string;
+  outlineWidth: number; // 1..16 px
+
+  // Shadow
+  shadowEnabled: boolean;
+  shadowColor: string;
+  shadowBlur: number; // 0..30 px
+  shadowOffsetX: number; // -15..15 px
+  shadowOffsetY: number; // -15..15 px
+
+  // 3D Extrusion
+  effect3dEnabled: boolean;
+  effect3dDepth: number; // 1..14 layers
+  effect3dColor: string;
+  effect3dAngle: number; // 0..360 deg
+
+  // Highlight / Background
+  backgroundStyle: SubtitleBackgroundStyle;
+  backgroundColor: string;
+  backgroundOpacity: number; // 0.1..1.0
+  backgroundPadding: number; // 6..28 px
+  backgroundRadius: number; // 0..24 px
+  karaokeHighlightColor: string;
+
+  // Animation
+  animation: SubtitleAnimation;
+  animationSpeed: number; // 0.5..2.0
+}
+
+export interface SubtitleCue {
+  id: string;
+  startMs: number;
+  endMs: number;
+  text: string;
+}
+
 export interface RecordedClip {
   id: string;
   title: string;
@@ -61,6 +140,9 @@ export interface RecordedClip {
   fps: number;
   createdAt: Date;
   hasAudio: boolean;
+  subtitles: SubtitleCue[];
+  subtitleStyle: SubtitleStyleConfig;
+  subtitleLanguage: string;
 }
 
 export interface MediaDeviceOption {

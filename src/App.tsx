@@ -3,16 +3,18 @@ import { X } from 'lucide-react';
 import { LeftSourcePanel } from './components/LeftSourcePanel';
 import { RecordingsLibrary } from './components/RecordingsLibrary';
 import { RightMaskInspector } from './components/RightMaskInspector';
+import { RightSubtitleInspector } from './components/RightSubtitleInspector';
 import { StudioStage } from './components/StudioStage';
 import { TopBar } from './components/TopBar';
 import { useMediaStudio } from './hooks/useMediaStudio';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<'studio' | 'library'>('studio');
+  const [rightInspectorTab, setRightInspectorTab] = useState<'camera' | 'subtitles'>('camera');
   const studio = useMediaStudio();
   const prevRecCountRef = useRef(studio.recordings.length);
 
-  // Automatically switch to the export library when a new recording finishes
+  // Automatically switch to the export & subtitle editor library when a new recording finishes
   useEffect(() => {
     if (studio.recordings.length > prevRecCountRef.current) {
       setActiveTab('library');
@@ -146,6 +148,14 @@ export default function App() {
             onCameraConfigChange={studio.setCameraConfig}
             onRequestScreen={() => studio.startScreenCapture()}
             onRequestCamera={() => studio.startCamera()}
+            subtitlesEnabled={studio.subtitlesEnabled}
+            showSubtitlePreview={studio.showSubtitlePreview}
+            sampleSubtitleText={studio.sampleSubtitleText}
+            liveInterimText={studio.liveInterimText}
+            liveDictationCues={studio.liveDictationCues}
+            subtitleStyle={studio.subtitleStyle}
+            onSubtitleStyleChange={studio.setSubtitleStyle}
+            activeInspectorTab={rightInspectorTab}
             fps={studio.fps}
             onFpsChange={studio.setFps}
             resolution={studio.resolution}
@@ -161,16 +171,73 @@ export default function App() {
             onStopRecording={studio.stopRecording}
           />
 
-          <RightMaskInspector
-            cameraConfig={studio.cameraConfig}
-            onChange={studio.setCameraConfig}
-          />
+          {/* Right Tabbed Inspector: Camera Masks vs Subtitles & Effects */}
+          <aside className="w-full lg:w-[320px] shrink-0 bg-[#111520] border-t lg:border-t-0 lg:border-l border-white/[0.08] flex flex-col overflow-hidden">
+            <div className="p-3 border-b border-white/[0.08] shrink-0">
+              <div className="grid grid-cols-2 gap-1 p-1 bg-[#0B0E14] rounded-lg border border-white/[0.06]">
+                <button
+                  type="button"
+                  onClick={() => setRightInspectorTab('camera')}
+                  className={`py-1.5 px-3 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                    rightInspectorTab === 'camera'
+                      ? 'bg-[#1D2536] text-white'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  Cámara y Máscara
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRightInspectorTab('subtitles')}
+                  className={`py-1.5 px-3 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                    rightInspectorTab === 'subtitles'
+                      ? 'bg-[#1D2536] text-white'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  Subtítulos y Voz
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto">
+              {rightInspectorTab === 'camera' ? (
+                <RightMaskInspector
+                  cameraConfig={studio.cameraConfig}
+                  onChange={studio.setCameraConfig}
+                />
+              ) : (
+                <RightSubtitleInspector
+                  subtitlesEnabled={studio.subtitlesEnabled}
+                  onToggleEnabled={() => studio.setSubtitlesEnabled((v) => !v)}
+                  engine={studio.transcriptionEngine}
+                  onEngineChange={studio.setTranscriptionEngine}
+                  language={studio.subtitleLanguage}
+                  onLanguageChange={studio.setSubtitleLanguage}
+                  dictationSupported={studio.dictationSupported}
+                  dictationError={studio.dictationError}
+                  showSubtitlePreview={studio.showSubtitlePreview}
+                  onToggleShowPreview={() => studio.setShowSubtitlePreview((v) => !v)}
+                  sampleSubtitleText={studio.sampleSubtitleText}
+                  onSampleSubtitleTextChange={studio.setSampleSubtitleText}
+                  styleConfig={studio.subtitleStyle}
+                  onStyleChange={studio.setSubtitleStyle}
+                />
+              )}
+            </div>
+          </aside>
         </div>
       ) : (
         <RecordingsLibrary
           recordings={studio.recordings}
           onDelete={studio.deleteRecording}
           onRename={studio.renameRecording}
+          onUpdateSubtitles={studio.updateClipSubtitles}
+          onUpdateSubtitleStyle={studio.updateClipSubtitleStyle}
+          onRetranscribeWhisper={studio.retranscribeClipWithWhisper}
+          transcribingClipId={studio.transcribingClipId}
+          whisperProgress={studio.whisperProgress}
+          whisperStatus={studio.whisperStatus}
           onGoToStudio={() => setActiveTab('studio')}
         />
       )}
