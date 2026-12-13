@@ -174,7 +174,8 @@ export function StudioStage({
               [],
               subtitleStyle,
               now % 3200,
-              display
+              display,
+              { mode: 'live' }
             );
           }
         } else if (showSubtitlePreview && (activeInspectorTab === 'subtitles' || hasScreenStream || (hasCameraStream && cameraConfig.enabled))) {
@@ -185,7 +186,8 @@ export function StudioStage({
             [],
             subtitleStyle,
             now % 3200,
-            sampleSubtitleText
+            sampleSubtitleText,
+            { mode: 'sample' }
           );
         }
       }

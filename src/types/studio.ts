@@ -72,6 +72,7 @@ export interface SubtitleStyleConfig {
   x: number; // Normalized 0.08..0.92
   y: number; // Normalized 0.08..0.92
   maxWidthPct: number; // 40..95 (% of canvas width)
+  maxLines: number; // 1..5 maximum visible rows (default 2)
   align: 'left' | 'center' | 'right';
 
   // Typography

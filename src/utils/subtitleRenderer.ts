@@ -28,6 +28,7 @@ export const DEFAULT_SUBTITLE_STYLE: SubtitleStyleConfig = {
   x: 0.5,
   y: 0.86,
   maxWidthPct: 82,
+  maxLines: 2,
   align: 'center',
 
   fontFamily: 'Montserrat',
@@ -61,7 +62,7 @@ export const DEFAULT_SUBTITLE_STYLE: SubtitleStyleConfig = {
 
   backgroundStyle: 'none',
   backgroundColor: '#0b0e14',
-  backgroundOpacity: 0.72,
+  backgroundOpacity: 0,
   backgroundPadding: 14,
   backgroundRadius: 10,
   karaokeHighlightColor: '#facc15',
@@ -96,6 +97,7 @@ export const SUBTITLE_STYLE_PRESETS: SubtitlePresetItem[] = [
       shadowOffsetY: 4,
       effect3dEnabled: false,
       backgroundStyle: 'none',
+      backgroundOpacity: 0,
       animation: 'pop',
     },
   },
@@ -146,6 +148,7 @@ export const SUBTITLE_STYLE_PRESETS: SubtitlePresetItem[] = [
       shadowColor: '#38bdf8',
       shadowBlur: 18,
       backgroundStyle: 'none',
+      backgroundOpacity: 0,
       animation: 'slide-up',
     },
   },
@@ -191,6 +194,7 @@ export const SUBTITLE_STYLE_PRESETS: SubtitlePresetItem[] = [
       shadowBlur: 16,
       shadowOffsetY: 5,
       backgroundStyle: 'none',
+      backgroundOpacity: 0,
       animation: 'fade',
     },
   },
@@ -245,7 +249,8 @@ export function drawSubtitleOnCanvas(
   cues: SubtitleCue[],
   style: SubtitleStyleConfig,
   currentMs: number,
-  previewOverrideText?: string
+  previewOverrideText?: string,
+  options?: { mode?: 'cue' | 'sample' | 'live' }
 ): void {
   let activeCue: SubtitleCue | undefined;
 
@@ -343,7 +348,7 @@ export function drawSubtitleOnCanvas(
   const spaceWidth = ctx.measureText(' ').width;
 
   // Build wrapped lines
-  const linesWords: Array<Array<{ word: string; wordIndex: number; width: number }>> = [];
+  const allLinesWords: Array<Array<{ word: string; wordIndex: number; width: number }>> = [];
   let currentLine: Array<{ word: string; wordIndex: number; width: number }> = [];
   let currentLineW = 0;
 
@@ -351,7 +356,7 @@ export function drawSubtitleOnCanvas(
     const wWidth = ctx.measureText(word).width;
     const added = currentLine.length === 0 ? wWidth : spaceWidth + wWidth;
     if (currentLine.length > 0 && currentLineW + added > maxLineWidth) {
-      linesWords.push(currentLine);
+      allLinesWords.push(currentLine);
       currentLine = [{ word, wordIndex: idx, width: wWidth }];
       currentLineW = wWidth;
     } else {
@@ -360,7 +365,23 @@ export function drawSubtitleOnCanvas(
     }
   });
   if (currentLine.length > 0) {
-    linesWords.push(currentLine);
+    allLinesWords.push(currentLine);
+  }
+
+  // Enforce maximum rows per subtitle (default 2)
+  const maxLines = Math.max(1, Math.round(style.maxLines || 2));
+  let linesWords = allLinesWords;
+  if (allLinesWords.length > maxLines) {
+    const renderMode = options?.mode ?? (previewOverrideText !== undefined ? 'sample' : 'cue');
+    if (renderMode === 'live') {
+      linesWords = allLinesWords.slice(-maxLines);
+    } else if (renderMode === 'sample') {
+      linesWords = allLinesWords.slice(0, maxLines);
+    } else {
+      const totalPages = Math.ceil(allLinesWords.length / maxLines);
+      const pageIdx = Math.min(totalPages - 1, Math.floor(cueProgress * totalPages));
+      linesWords = allLinesWords.slice(pageIdx * maxLines, (pageIdx + 1) * maxLines);
+    }
   }
 
   const lineHeightPx = fontSizePx * style.lineHeight;
@@ -417,48 +438,49 @@ export function drawSubtitleOnCanvas(
   const padY = style.backgroundPadding * 0.6 * scale;
   const boxRadius = style.backgroundRadius * scale;
 
-  // 1. Background Box or Per-Line Pill
-  if (style.backgroundStyle === 'box') {
-    const leftEdge =
-      style.align === 'left'
-        ? -maxLineWidth / 2
-        : style.align === 'right'
-          ? maxLineWidth / 2 - maxActualLineWidth
-          : -maxActualLineWidth / 2;
-    ctx.save();
-    ctx.fillStyle = hexToRgba(style.backgroundColor, style.backgroundOpacity);
-    ctx.beginPath();
-    ctx.roundRect(
-      leftEdge - padX,
-      -totalBlockHeight / 2 - padY,
-      maxActualLineWidth + padX * 2,
-      totalBlockHeight + padY * 2,
-      boxRadius
-    );
-    ctx.fill();
-    ctx.restore();
-  } else if (style.backgroundStyle === 'pill') {
-    ctx.save();
-    ctx.fillStyle = hexToRgba(style.backgroundColor, style.backgroundOpacity);
-    positionedLines.forEach((line) => {
-      const firstX = line.words[0]?.x ?? -line.width / 2;
+  // 1. Background Box or Per-Line Pill (skip when transparent 0%)
+  if (style.backgroundOpacity > 0.005) {
+    if (style.backgroundStyle === 'box') {
+      const leftEdge =
+        style.align === 'left'
+          ? -maxLineWidth / 2
+          : style.align === 'right'
+            ? maxLineWidth / 2 - maxActualLineWidth
+            : -maxActualLineWidth / 2;
+      ctx.save();
+      ctx.fillStyle = hexToRgba(style.backgroundColor, style.backgroundOpacity);
       ctx.beginPath();
       ctx.roundRect(
-        firstX - padX,
-        line.y - fontSizePx * 0.52 - padY * 0.55,
-        line.width + padX * 2,
-        fontSizePx * 1.04 + padY * 1.1,
+        leftEdge - padX,
+        -totalBlockHeight / 2 - padY,
+        maxActualLineWidth + padX * 2,
+        totalBlockHeight + padY * 2,
         boxRadius
       );
       ctx.fill();
-    });
-    ctx.restore();
-  } else if (style.backgroundStyle === 'word-highlight') {
-    ctx.save();
-    ctx.fillStyle = hexToRgba(style.backgroundColor, style.backgroundOpacity);
-    positionedLines.forEach((line) => {
-      line.words.forEach((pw) => {
-        if (pw.wordIndex === activeWordIndex) {
+      ctx.restore();
+    } else if (style.backgroundStyle === 'pill') {
+      ctx.save();
+      ctx.fillStyle = hexToRgba(style.backgroundColor, style.backgroundOpacity);
+      positionedLines.forEach((line) => {
+        const firstX = line.words[0]?.x ?? -line.width / 2;
+        ctx.beginPath();
+        ctx.roundRect(
+          firstX - padX,
+          line.y - fontSizePx * 0.52 - padY * 0.55,
+          line.width + padX * 2,
+          fontSizePx * 1.04 + padY * 1.1,
+          boxRadius
+        );
+        ctx.fill();
+      });
+      ctx.restore();
+    } else if (style.backgroundStyle === 'word-highlight') {
+      ctx.save();
+      ctx.fillStyle = hexToRgba(style.backgroundColor, style.backgroundOpacity);
+      positionedLines.forEach((line) => {
+        line.words.forEach((pw) => {
+          if (pw.wordIndex === activeWordIndex) {
           const wPadX = Math.max(4 * scale, padX * 0.55);
           const wPadY = Math.max(3 * scale, padY * 0.45);
           ctx.beginPath();
@@ -474,6 +496,7 @@ export function drawSubtitleOnCanvas(
       });
     });
     ctx.restore();
+    }
   }
 
   // 2. 3D Extrusion Layers

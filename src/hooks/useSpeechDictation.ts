@@ -200,11 +200,15 @@ export function useSpeechDictation({
       rec.onerror = (ev) => {
         if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
           setDictationError(
-            'Permiso de dictado denegado en el navegador. Activa el micrófono o usa Whisper local.'
+            'Permiso de dictado denegado en el navegador. Activa el micrófono o usa IA Local Whisper.'
+          );
+          shouldBeListeningRef.current = false;
+        } else if (ev.error === 'network') {
+          setDictationError(
+            'El dictado directo no está disponible en este Chromium/red; se usará IA Local Whisper al finalizar.'
           );
           shouldBeListeningRef.current = false;
         } else if (ev.error !== 'no-speech' && ev.error !== 'aborted') {
-          // Keep non-fatal silence/abort quiet
           setDictationError(`Dictado: ${ev.error}`);
         }
       };

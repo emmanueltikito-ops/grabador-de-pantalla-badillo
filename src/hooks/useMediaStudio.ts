@@ -887,7 +887,12 @@ export function useMediaStudio() {
         setRecordingState('idle');
         setElapsedMs(0);
 
-        if (subOn && engine === 'whisper-local' && hasAnyAudio) {
+        if (
+          subOn &&
+          hasAnyAudio &&
+          (engine === 'whisper-local' ||
+            (engine === 'dictation' && dictatedCues.length === 0 && Boolean(dictation.dictationError)))
+        ) {
           transcribeClipWithWhisper(newClipId, blob, lang, totalDuration);
         }
       };

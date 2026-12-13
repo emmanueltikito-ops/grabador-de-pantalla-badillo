@@ -165,6 +165,27 @@ export function SubtitleStyleControls({
           />
         </div>
 
+        <div className="space-y-1">
+          <div className="flex justify-between text-[11px]">
+            <span className="text-slate-400">Máximo de filas</span>
+            <span className="font-mono text-slate-200 tabular-nums">
+              {styleConfig.maxLines} {styleConfig.maxLines === 1 ? 'fila' : 'filas'}
+            </span>
+          </div>
+          <input
+            type="range"
+            min={1}
+            max={5}
+            step={1}
+            value={styleConfig.maxLines}
+            onChange={(e) =>
+              onChange((prev) => ({ ...prev, maxLines: Number(e.target.value) }))
+            }
+            aria-label="Máximo de filas de subtítulos"
+            className="w-full studio-slider"
+          />
+        </div>
+
         <div className="grid grid-cols-3 gap-1 p-1 bg-[#0B0E14] rounded-lg border border-white/[0.06]">
           {(
             [
@@ -585,13 +606,31 @@ export function SubtitleStyleControls({
 
         {/* Highlight / Background Box */}
         <div className="p-2.5 rounded-lg bg-[#0B0E14] border border-white/[0.06] space-y-2.5">
-          <span className="text-xs text-slate-300 font-medium block">Resaltado / Fondo</span>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs text-slate-300 font-medium">Fondo / Resaltado</span>
+            <span className="text-[11px] text-slate-400">
+              {styleConfig.backgroundStyle === 'none' || styleConfig.backgroundOpacity === 0
+                ? 'Transparente'
+                : `${Math.round(styleConfig.backgroundOpacity * 100)}%`}
+            </span>
+          </div>
           <div className="grid grid-cols-4 gap-1">
             {BACKGROUND_OPTIONS.map((bg) => (
               <button
                 key={bg.id}
                 type="button"
-                onClick={() => onChange((prev) => ({ ...prev, backgroundStyle: bg.id }))}
+                onClick={() =>
+                  onChange((prev) => ({
+                    ...prev,
+                    backgroundStyle: bg.id,
+                    backgroundOpacity:
+                      bg.id === 'none'
+                        ? 0
+                        : prev.backgroundOpacity === 0
+                          ? 0.75
+                          : prev.backgroundOpacity,
+                  }))
+                }
                 className={`py-1.5 text-[11px] font-medium rounded transition-colors cursor-pointer ${
                   styleConfig.backgroundStyle === bg.id
                     ? 'bg-blue-600 text-white'
@@ -617,7 +656,7 @@ export function SubtitleStyleControls({
                 />
                 <input
                   type="range"
-                  min={0.15}
+                  min={0}
                   max={1}
                   step={0.05}
                   value={styleConfig.backgroundOpacity}
