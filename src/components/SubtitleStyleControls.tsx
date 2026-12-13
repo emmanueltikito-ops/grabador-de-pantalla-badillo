@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import type {
   SubtitleAnimation,
   SubtitleBackgroundStyle,
@@ -24,8 +25,7 @@ const ANIMATION_OPTIONS: Array<{ id: SubtitleAnimation; label: string }> = [
   { id: 'glow-pulse', label: 'Brillo / Pulso' },
 ];
 
-const BACKGROUND_OPTIONS: Array<{ id: SubtitleBackgroundStyle; label: string }> = [
-  { id: 'none', label: 'Ninguno' },
+const BACKGROUND_OPTIONS: Array<{ id: Exclude<SubtitleBackgroundStyle, 'none'>; label: string }> = [
   { id: 'box', label: 'Caja' },
   { id: 'pill', label: 'Píldora' },
   { id: 'word-highlight', label: 'Palabra' },
@@ -35,6 +35,10 @@ export function SubtitleStyleControls({
   styleConfig,
   onChange,
 }: SubtitleStyleControlsProps) {
+  const lastBgStyleRef = useRef<Exclude<SubtitleBackgroundStyle, 'none'>>('pill');
+  if (styleConfig.backgroundStyle !== 'none') {
+    lastBgStyleRef.current = styleConfig.backgroundStyle;
+  }
   const applyPresetPosition = (preset: SubtitlePositionPreset) => {
     const y =
       preset === 'top' ? 0.14 : preset === 'middle' ? 0.5 : preset === 'bottom' ? 0.86 : styleConfig.y;
@@ -608,42 +612,63 @@ export function SubtitleStyleControls({
         <div className="p-2.5 rounded-lg bg-[#0B0E14] border border-white/[0.06] space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs text-slate-300 font-medium">Fondo / Resaltado</span>
-            <span className="text-[11px] text-slate-400">
-              {styleConfig.backgroundStyle === 'none' || styleConfig.backgroundOpacity === 0
-                ? 'Transparente'
-                : `${Math.round(styleConfig.backgroundOpacity * 100)}%`}
-            </span>
-          </div>
-          <div className="grid grid-cols-4 gap-1">
-            {BACKGROUND_OPTIONS.map((bg) => (
-              <button
-                key={bg.id}
-                type="button"
-                onClick={() =>
-                  onChange((prev) => ({
+            <button
+              type="button"
+              onClick={() =>
+                onChange((prev) => {
+                  const isCurrentlyTransparent = prev.backgroundStyle === 'none';
+                  if (isCurrentlyTransparent) {
+                    return {
+                      ...prev,
+                      backgroundStyle: lastBgStyleRef.current || 'pill',
+                      backgroundOpacity: prev.backgroundOpacity > 0 ? prev.backgroundOpacity : 0.75,
+                    };
+                  }
+                  return {
                     ...prev,
-                    backgroundStyle: bg.id,
-                    backgroundOpacity:
-                      bg.id === 'none'
-                        ? 0
-                        : prev.backgroundOpacity === 0
-                          ? 0.75
-                          : prev.backgroundOpacity,
-                  }))
-                }
-                className={`py-1.5 text-[11px] font-medium rounded transition-colors cursor-pointer ${
-                  styleConfig.backgroundStyle === bg.id
-                    ? 'bg-blue-600 text-white'
-                    : 'bg-[#141925] text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                {bg.label}
-              </button>
-            ))}
+                    backgroundStyle: 'none',
+                    backgroundOpacity: 0,
+                  };
+                })
+              }
+              className={`px-2 py-0.5 text-[11px] rounded cursor-pointer transition-colors ${
+                styleConfig.backgroundStyle !== 'none'
+                  ? 'bg-blue-600 text-white'
+                  : 'bg-[#182030] text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {styleConfig.backgroundStyle !== 'none' ? 'Activo' : 'Transparente'}
+            </button>
           </div>
 
           {styleConfig.backgroundStyle !== 'none' && (
-            <div className="space-y-2 pt-1">
+            <>
+              <div className="grid grid-cols-3 gap-1">
+                {BACKGROUND_OPTIONS.map((bg) => (
+                  <button
+                    key={bg.id}
+                    type="button"
+                    onClick={() => {
+                      lastBgStyleRef.current = bg.id;
+                      onChange((prev) => ({
+                        ...prev,
+                        backgroundStyle: bg.id,
+                        backgroundOpacity:
+                          prev.backgroundOpacity === 0 ? 0.75 : prev.backgroundOpacity,
+                      }));
+                    }}
+                    className={`py-1.5 text-[11px] font-medium rounded transition-colors cursor-pointer ${
+                      styleConfig.backgroundStyle === bg.id
+                        ? 'bg-blue-600 text-white'
+                        : 'bg-[#141925] text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {bg.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="space-y-2 pt-1">
               <div className="flex items-center gap-2.5">
                 <input
                   type="color"
@@ -700,7 +725,8 @@ export function SubtitleStyleControls({
                   />
                 </label>
               </div>
-            </div>
+              </div>
+            </>
           )}
         </div>
       </div>
